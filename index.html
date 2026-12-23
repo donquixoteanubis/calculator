@@ -36,7 +36,8 @@
 <h1>Калькулятор складного відсотка</h1>
 
 <label for="start">Стартова сума, грн</label>
-<input id="start" type="number" min="0" value="10000">
+<input id="start" type="number" min="1000" value="10000">
+<div id="warn" role="alert" style="color:#ff6b6b;margin-top:6px"></div>
 <label for="monthly">Внесок щомісяця, грн</label>
 <input id="monthly" type="number" min="0" value="1000">
 <label for="months">Строк, місяців</label>
@@ -62,6 +63,13 @@ function calc() {
   const rate = months < 12 ? 15.9 : 16;
   const r = rate / 100 / 12;
   document.getElementById('rateText').textContent = rate.toLocaleString('uk-UA') + '%';
+  const low = get('start') < 1000;
+  document.getElementById('warn').textContent = low ? 'Мінімальна стартова сума 1000 грн' : '';
+  if (low) {
+    ['total', 'details'].forEach(id => document.getElementById(id).textContent = '');
+    document.getElementById('chart').innerHTML = '';
+    return;
+  }
   let total = get('start'), own = total;
   const rows = [];
 
