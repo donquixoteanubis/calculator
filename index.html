@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Калькулятор складного відсотка</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#000; --ink:#fff; --box:#0a1230; --own:#fff; --gain:#2f6bff; color-scheme: dark; }
+  body { font-family: 'Manrope', Arial, sans-serif; background:var(--bg); color:var(--ink); max-width:640px; margin:0 auto; padding:24px 16px; }
+  label { display:block; margin:12px 0 4px; }
+  input, select { width:100%; box-sizing:border-box; padding:10px; font-size:18px; background:var(--box); color:var(--ink); border:1px solid var(--own); border-radius:6px; }
+  #total { font-size:40px; color:var(--gain); margin:24px 0 4px; }
+  #chart { margin-top:20px; touch-action:pan-y; }
+  #chart svg { width:100%; display:block; fill:var(--ink); font-size:11px; }
+  #tip { font-size:14px; min-height:2.6em; }
+  .g { background:var(--gain); }
+  .o { background:var(--own); }
+  body { position:relative; z-index:0; }
+  body::before { content:""; position:fixed; inset:-30%; z-index:-1;
+    background:
+      radial-gradient(circle at 30% 30%, rgba(47,107,255,.40), transparent 35%),
+      radial-gradient(circle at 70% 40%, rgba(255,255,255,.10), transparent 35%),
+      radial-gradient(circle at 45% 70%, rgba(20,50,200,.45), transparent 35%);
+    animation:drift 14s ease-in-out infinite alternate; }
+  @keyframes drift {
+    from { transform:translate(-8%,-6%) rotate(0deg); }
+    to { transform:translate(8%,6%) rotate(25deg); }
+  }
+  @media (prefers-reduced-motion: reduce) { body::before { animation:none; } }
+  .legend div { display:flex; align-items:center; gap:8px; margin:8px 0; }
+  .legend span { width:16px; height:16px; flex:none; border-radius:3px; }
+</style>
+</head>
+<body>
+<h1>Калькулятор складного відсотка</h1>
+
+<label for="start">Стартова сума, грн</label>
+<input id="start" type="number" min="0" value="10000">
+<label for="monthly">Внесок щомісяця, грн</label>
+<input id="monthly" type="number" min="0" value="1000">
+<label for="months">Строк, місяців</label>
+<select id="months"><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="12" selected>12</option><option value="15">15</option><option value="18">18</option><option value="24">24</option></select>
+<p>Ставка: <strong id="rateText"></strong> річних</p>
+
+<div id="total"></div>
+<div id="details"></div>
+<div id="chart"></div>
+<div class="legend">
+  <div><span class="o"></span>Біла лінія: твої внески (стартова сума та поповнення)</div>
+  <div><span class="g"></span>Синя лінія: усього на рахунку. Відстань між лініями: нараховані відсотки</div>
+</div>
+<p>Розрахунок за сталої ставки, з щомісячною капіталізацією, внесок наприкінці місяця. Податки та інфляція не враховані. Дохід не гарантований.</p>
+
+<script>
+const get = id => Math.max(0, Number(document.getElementById(id).value) || 0);
+const money = n => Math.round(n).toLocaleString('uk-UA') + ' грн';
+
+function calc() {
+  const monthly = get('monthly');
+  const months = get('months');
+  const rate = months < 12 ? 15.9 : 16;
+  const r = rate / 100 / 12;
+  document.getElementById('rateText').textContent = rate.toLocaleString('uk-UA') + '%';
+  let total = get('start'), own = total;
+  const rows = [];
+
+  for (let m = 1; m <= months; m++) {
+    total = total * (1 + r) + monthly;
+    own += monthly;
+    rows.push({ total, own });
+  }
+
+  document.getElementById('total').textContent = money(total);
+  document.getElementById('details').textContent =
+    'Твої внески: ' + money(own) + '. Відсотки: ' + money(total - own) + '.';
+
+  const all = [{ total: get('start'), own: get('start') }, ...rows];
+  const top = total * 1.05 || 1, W = 600, H = 260, R = 530;
+  const X = i => i / months * R, Y = v => H - 20 - v / top * (H - 30);
+  const line = k => all.map((p, i) => X(i) + ',' + Y(p[k])).join(' ');
+  let svg = '';
+  for (let i = 0; i <= 4; i++) {
+    const v = top * i / 4;
+    svg += `<line x1="0" x2="${R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#1d2a55"/>
+      <text x="${R + 6}" y="${Y(v) + 4}">${Math.round(v).toLocaleString('uk-UA')}</text>`;
+  }
+  svg += `<polygon points="0,${Y(0)} ${line('total')} ${R},${Y(0)}" fill="#2f6bff" opacity=".25"/>
+    <polyline points="${line('total')}" fill="none" stroke="#2f6bff" stroke-width="2"/>
+    <polyline points="${line('own')}" fill="none" stroke="#fff" stroke-width="2"/>
+    <text x="0" y="${H - 4}">0 міс.</text><text x="${R}" y="${H - 4}" text-anchor="end">${months} міс.</text>
+    <line id="cross" y1="10" y2="${Y(0)}" stroke="#fff" stroke-dasharray="4" visibility="hidden"/>`;
+
+  const chart = document.getElementById('chart');
+  chart.innerHTML = `<div id="tip">Наведи курсор на графік</div>
+    <svg viewBox="0 0 ${W} ${H}">${svg}</svg>`;
+  chart.onpointermove = chart.onpointerdown = e => {
+    const box = chart.querySelector('svg').getBoundingClientRect();
+    const i = Math.max(0, Math.min(months, Math.round((e.clientX - box.left) / box.width * W / R * months)));
+    const c = document.getElementById('cross');
+    c.setAttribute('x1', X(i)); c.setAttribute('x2', X(i)); c.setAttribute('visibility', 'visible');
+    document.getElementById('tip').textContent =
+      `Місяць ${i}: разом ${money(all[i].total)}, внески ${money(all[i].own)}`;
+  };
+}
+
+document.querySelectorAll('input, select').forEach(i => i.addEventListener('input', calc));
+calc();
+</script>
+</body>
+</html>
